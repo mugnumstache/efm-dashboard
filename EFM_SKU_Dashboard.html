@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EFM — SKU Performance Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --blue:    #185FA5;
+    --blue-lt: #B5D4F4;
+    --orange:  #D85A30;
+    --green:   #1D9E75;
+    --ink:     #1a1917;
+    --ink2:    #5a5754;
+    --ink3:    #9a9794;
+    --rule:    rgba(0,0,0,0.08);
+    --bg:      #f4f2ee;
+    --card:    #fff;
+    --mono:    'DM Mono', monospace;
+    --sans:    'DM Sans', sans-serif;
+  }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 2.5rem 2rem 4rem;
+  }
+
+  /* ── Header ── */
+  .masthead {
+    max-width: 960px;
+    margin: 0 auto 2.5rem;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 1.25rem;
+  }
+  .masthead h1 {
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--ink2);
+  }
+  .masthead .title {
+    font-size: 28px;
+    font-weight: 300;
+    letter-spacing: -.02em;
+    color: var(--ink);
+    margin-top: 4px;
+  }
+  .masthead .meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink3);
+    text-align: right;
+    line-height: 1.9;
+  }
+
+  /* ── Nav tabs ── */
+  .tabs {
+    max-width: 960px;
+    margin: 0 auto 1.5rem;
+    display: flex;
+    gap: 4px;
+  }
+  .tab {
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    padding: 7px 16px;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink3);
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .tab:hover { color: var(--ink); border-color: rgba(0,0,0,0.2); }
+  .tab.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  /* ── Cards ── */
+  .panel { display: none; max-width: 960px; margin: 0 auto; }
+  .panel.active { display: block; }
+
+  .card {
+    background: var(--card);
+    border-radius: 12px;
+    border: 1px solid var(--rule);
+    padding: 1.75rem 1.75rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink3);
+    margin-bottom: 1.25rem;
+  }
+
+  /* ── Controls ── */
+  .ctrl-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .ctrl-row label {
+    font-size: 12px;
+    color: var(--ink3);
+    font-weight: 500;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .ctrl-row select {
+    font-family: var(--sans);
+    font-size: 12px;
+    padding: 5px 10px;
+    border: 1px solid rgba(0,0,0,0.15);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+    outline: none;
+  }
+  .ctrl-row select:hover { border-color: rgba(0,0,0,0.3); }
+
+  /* ── Legend ── */
+  .legend {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--ink3);
+    margin-bottom: 10px;
+    align-items: center;
+  }
+  .leg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 5px; vertical-align: middle; }
+  .leg-sq  { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 5px; vertical-align: middle; }
+  .leg-line { width: 20px; height: 2px; display: inline-block; margin-right: 5px; vertical-align: middle; }
+
+  /* ── Chart containers ── */
+  .chart-wrap { position: relative; width: 100%; height: 400px; }
+  .chart-wrap-sm { position: relative; width: 100%; height: 360px; }
+
+  /* ── Tooltip ── */
+  .tip {
+    position: absolute;
+    background: var(--card);
+    border: 1px solid rgba(0,0,0,0.1);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .12s;
+    max-width: 215px;
+    z-index: 20;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+  }
+  .tip strong { font-size: 13px; font-weight: 500; display: block; margin-bottom: 5px; }
+  .tip .row { display: flex; justify-content: space-between; gap: 12px; color: var(--ink3); line-height: 1.9; }
+  .tip .val { color: var(--ink); font-weight: 500; font-family: var(--mono); font-size: 11px; }
+
+  /* ── SKU picker ── */
+  .sku-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+    gap: 5px;
+    margin-bottom: 14px;
+  }
+  .sku-btn {
+    font-family: var(--sans);
+    font-size: 11px;
+    padding: 5px 8px;
+    border: 1px solid rgba(0,0,0,0.12);
+    border-radius: 5px;
+    background: #fff;
+    color: var(--ink3);
+    cursor: pointer;
+    text-align: left;
+    line-height: 1.3;
+    transition: all .1s;
+  }
+  .sku-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .sku-btn:hover:not(.active) { background: var(--bg); color: var(--ink); }
+
+  /* ── Stat cards ── */
+  .stats-row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .stat {
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 9px 14px;
+    min-width: 130px;
+  }
+  .stat .lbl { font-size: 10px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); margin-bottom: 3px; }
+  .stat .val { font-size: 17px; font-weight: 300; color: var(--ink); font-family: var(--mono); }
+  .stat .chg { font-size: 11px; margin-top: 2px; }
+  .pos { color: var(--green); }
+  .neg { color: var(--orange); }
+
+  /* ── Info bar ── */
+  .info-bar {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink3);
+    margin-top: 10px;
+  }
+
+  /* ── Footer ── */
+  .footer {
+    max-width: 960px;
+    margin: 2rem auto 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink3);
+    text-align: right;
+    border-top: 1px solid var(--rule);
+    padding-top: 1rem;
+  }
+</style>
+</head>
+<body>
+
+<div class="masthead">
+  <div>
+    <div class="h1">Earth Fed Muscle</div>
+    <div class="title">SKU Performance Dashboard</div>
+  </div>
+  <div class="meta">
+    Nov 2025 – Apr 2026<br>
+    26 SKUs &nbsp;·&nbsp; Amazon US
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('pareto',this)">Revenue Mix</button>
+  <button class="tab" onclick="showTab('bubble',this)">Ad Performance</button>
+  <button class="tab" onclick="showTab('growth',this)">Growth Trends</button>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     PANEL 1 — PARETO
+════════════════════════════════════════════ -->
+<div class="panel active" id="panel-pareto">
+  <div class="card">
+    <div class="card-title">Revenue mix — which SKUs drive 80% of sales</div>
+    <div class="ctrl-row">
+      <label>Month</label>
+      <select id="p-month">
+        <option value="Nov">Nov 2025</option>
+        <option value="Dec">Dec 2025</option>
+        <option value="Jan">Jan 2026</option>
+        <option value="Feb">Feb 2026</option>
+        <option value="Mar">Mar 2026</option>
+        <option value="Apr" selected>Apr 2026</option>
+      </select>
+    </div>
+    <div class="legend">
+      <span><span class="leg-sq" style="background:var(--blue);"></span>Top 80% revenue SKUs</span>
+      <span><span class="leg-sq" style="background:var(--blue-lt);border:1px solid #378ADD;"></span>Remaining SKUs</span>
+      <span style="display:flex;align-items:center;gap:4px;"><span class="leg-line" style="background:var(--orange);border-top:2px dashed var(--orange);height:0;"></span>Cumulative %</span>
+    </div>
+    <div class="chart-wrap-sm" style="position:relative;">
+      <canvas id="pareto-c"></canvas>
+    </div>
+    <div class="info-bar" id="pareto-info"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     PANEL 2 — BUBBLE
+════════════════════════════════════════════ -->
+<div class="panel" id="panel-bubble">
+  <div class="card">
+    <div class="card-title">Ad performance — CVR, CTR, sessions &amp; sales by SKU</div>
+    <div class="ctrl-row">
+      <label>Month</label>
+      <select id="b-month">
+        <option value="Jan">Jan 2026</option>
+        <option value="Feb">Feb 2026</option>
+        <option value="Mar">Mar 2026</option>
+        <option value="Apr" selected>Apr 2026</option>
+      </select>
+      <label style="margin-left:6px;">Y-axis</label>
+      <select id="b-y">
+        <option value="cvr" selected>Ad CVR%</option>
+        <option value="ctr">Ad CTR%</option>
+      </select>
+      <label style="margin-left:6px;">X-axis</label>
+      <select id="b-x">
+        <option value="sessions" selected>Sessions</option>
+        <option value="sales">Total Sales ($)</option>
+      </select>
+    </div>
+    <div class="legend">
+      <span><span class="leg-dot" style="background:var(--blue);"></span>Top 80% revenue SKUs</span>
+      <span><span class="leg-dot" style="background:var(--blue-lt);border:1px solid #378ADD;"></span>Remaining SKUs</span>
+      <span>Bubble size = total sales</span>
+    </div>
+    <div class="chart-wrap" style="position:relative;">
+      <div class="tip" id="b-tip"></div>
+      <canvas id="bubble-c"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════
+     PANEL 3 — GROWTH
+════════════════════════════════════════════ -->
+<div class="panel" id="panel-growth">
+  <div class="card">
+    <div class="card-title">Growth trends — Nov 2025 through Apr 2026</div>
+    <div class="ctrl-row">
+      <label>View</label>
+      <select id="g-view">
+        <option value="top80">Top 80% SKUs</option>
+        <option value="all">All SKUs</option>
+        <option value="custom">Custom selection</option>
+      </select>
+      <label style="margin-left:6px;">Scale</label>
+      <select id="g-scale">
+        <option value="abs">Sales ($)</option>
+        <option value="units">Units sold</option>
+      </select>
+    </div>
+    <div class="sku-grid" id="g-picker" style="display:none;"></div>
+    <div class="chart-wrap" style="position:relative;">
+      <canvas id="growth-c"></canvas>
+    </div>
+    <div class="stats-row" id="g-stats"></div>
+  </div>
+</div>
+
+<div class="footer">Earth Fed Muscle &nbsp;·&nbsp; Data sourced from Amazon Business Reports &nbsp;·&nbsp; Nov 2025 – Apr 2026</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// ── Tab switching ──────────────────────────────────────────
+function showTab(id, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// ── DATA ──────────────────────────────────────────────────
+const MONTHS_6 = ['Nov 2025','Dec 2025','Jan 2026','Feb 2026','Mar 2026','Apr 2026'];
+const COLORS = ['#185FA5','#D85A30','#1D9E75','#7F77DD','#BA7517','#993556','#3F7700','#0F6E56','#993C1D','#3C3489','#639922','#854F0B','#72243E','#3B6D11','#633806','#4B1528','#0C447C','#27500A','#712B13','#26215C','#08503F','#634F00','#5F5E5A','#8A3C00','#2C4A00','#1A3A6B'];
+
+// Growth data — sourced directly from Amazon Business Reports
+const GROWTH = {
+  'PP-VAN-FBA':    { name:'Whey Vanilla',            sales:[126114,111694,139493,132925,151730,153782], units:[2103,1861,2148,2048,2336,2368] },
+  'PP-CHC-FBA':    { name:'Whey Chocolate',           sales:[59414,41992,66738,56517,58299,59183],       units:[991,699,1028,870,898,913] },
+  'PP-LOVW-FBA':   { name:'Whey Peanut Butter',       sales:[26915,23087,30675,27286,32755,32470],       units:[449,385,479,421,504,501] },
+  'EFM-CC-FBA':    { name:'Creatine Powder',           sales:[26008,20747,25196,24990,26315,27037],       units:[652,520,631,627,659,677] },
+  'PRO-SC-FBA':    { name:'Whey Salted Chocolate',     sales:[24176,20377,23266,22032,23516,25546],       units:[403,339,358,339,351,365] },
+  'PP-STW-FBA':    { name:'Whey Strawberry',           sales:[11058,7717,14671,10438,13077,13123],        units:[158,110,201,143,177,175] },
+  'EFM-TML-FBA':   { name:'Collagen Unflavored',       sales:[12841,10977,13162,12414,13991,12886],       units:[322,275,330,311,351,324] },
+  'PP-HD-FBA':     { name:'Whey Cookies n Cream',      sales:[11278,10448,13713,12153,14818,15728],       units:[188,174,211,187,228,242] },
+  'EFM-MCVC-FBA':  { name:'Coffee Creamer Vanilla',    sales:[9916,9496,11157,13299,14145,15056],         units:[331,317,373,445,472,504] },
+  'PRO-TB-FBA':    { name:'Whey Unflavored',            sales:[11206,8229,12023,10788,12803,14948],        units:[187,137,185,166,197,230] },
+  'EFM-NCP-FBA':   { name:'Casein Dark Choco',          sales:[9148,9298,11348,7299,5149,9948],            units:[183,186,227,146,103,199] },
+  'PRO-MBM-FBA':   { name:'Whey Mocha',                sales:[8459,6959,8149,8449,11308,12868],            units:[141,116,127,130,174,199] },
+  'PP-BAN-FBA':    { name:'Whey Banana',               sales:[3769,7204,7909,10429,10149,10708],           units:[58,110,113,149,145,154] },
+  'PAN-CC-FBA':    { name:'Pancake Mix Choco Chip',     sales:[4415,3903,5470,3455,3519,3647],              units:[138,122,171,108,110,114] },
+  'PWO-LEM-FBA':   { name:'Pre-Workout Lemonade',      sales:[3899,3799,4549,3899,4549,4149],              units:[78,76,91,78,91,83] },
+  'ELI-BER-FBA':   { name:'Electrolyte Berry',          sales:[1709,1619,2369,1739,2579,2459],              units:[57,54,79,58,86,82] },
+  'EFM-TGPPC-FBA': { name:'Reds + Greens Pina Colada',  sales:[1530,1125,2070,2294,2564,2654],              units:[34,25,46,51,57,59] },
+  'PWO-DF-FBA':    { name:'Pre-Workout Dragon Fruit',   sales:[1950,1050,1700,1400,1400,1550],              units:[39,21,34,28,28,31] },
+  'PRO-CPP-FBA':   { name:'Plant Protein Choco',        sales:[1020,1131,1020,1020,1920,1560],              units:[17,19,17,17,32,26] },
+  'EFM-LC-FBA':    { name:'Collagen Lemonade',           sales:[1035,900,1125,1260,1125,1755],               units:[23,20,25,28,25,39] },
+  'PRO-VPP-FBA':   { name:'Plant Protein Vanilla',      sales:[1500,900,1251,1020,1620,1551],               units:[25,15,21,17,27,26] },
+  'ELI-CIT-FBA':   { name:'Electrolyte Citrus',          sales:[1529,1649,1140,1500,1739,1859],              units:[51,55,38,50,58,62] },
+  'PRO-CPBPP-FBA': { name:'Plant Protein Choco PB',     sales:[1080,600,891,1020,1011,720],                 units:[18,10,15,17,17,12] },
+  'PWOSF-SC-FBA':  { name:'Pre-Workout Cherry',         sales:[1150,950,1550,1150,1300,1050],               units:[23,19,31,23,26,21] },
+  'EFM-KO-FBA':    { name:'Krill Oil Capsules',          sales:[570,540,420,720,630,690],                    units:[19,18,14,24,21,23] },
+  'EFM-CHOCC-FBA': { name:'Collagen Choco',              sales:[1350,1620,1980,2025,1080,1755],              units:[30,36,44,45,24,39] },
+};
+
+// PPC data (from PPC report)
+const PPC = {
+  'PP-VAN-FBA':    { name:'Whey Vanilla',            ctr_Jan:0.0027,cvr_Jan:0.1118,sales_Jan:94313,sessions_Jan:8394,ctr_Feb:0.0026,cvr_Feb:0.1268,sales_Feb:132990,sessions_Feb:9549,ctr_Mar:0.0032,cvr_Mar:0.1314,sales_Mar:151990,sessions_Mar:10806,ctr_Apr:0.0033,cvr_Apr:0.1623,sales_Apr:154431,sessions_Apr:10316 },
+  'PP-CHC-FBA':    { name:'Whey Chocolate',           ctr_Jan:0.001,cvr_Jan:0.1857,sales_Jan:49145,sessions_Jan:2428,ctr_Feb:0.0029,cvr_Feb:0.1714,sales_Feb:56517,sessions_Feb:2817,ctr_Mar:0.0031,cvr_Mar:0.1826,sales_Mar:58429,sessions_Mar:2728,ctr_Apr:0.0046,cvr_Apr:0.217,sales_Apr:59378,sessions_Apr:2719 },
+  'PP-LOVW-FBA':   { name:'Whey Peanut Butter',       ctr_Jan:0.0035,cvr_Jan:0.0886,sales_Jan:21279,sessions_Jan:1490,ctr_Feb:0.0043,cvr_Feb:0.0957,sales_Feb:27286,sessions_Feb:1939,ctr_Mar:0.0036,cvr_Mar:0.0822,sales_Mar:32820,sessions_Mar:2061,ctr_Apr:0.0052,cvr_Apr:0.1273,sales_Apr:32600,sessions_Apr:1955 },
+  'EFM-CC-FBA':    { name:'Creatine Powder',           ctr_Jan:0.0019,cvr_Jan:0.1161,sales_Jan:16725,sessions_Jan:1330,ctr_Feb:0.0015,cvr_Feb:0.1871,sales_Feb:24990,sessions_Feb:1662,ctr_Mar:0.0021,cvr_Mar:0.1901,sales_Mar:26315,sessions_Mar:1885,ctr_Apr:0.0008,cvr_Apr:0.194,sales_Apr:27157,sessions_Apr:1699 },
+  'PRO-SC-FBA':    { name:'Whey Salted Chocolate',     ctr_Jan:0.0024,cvr_Jan:0.1393,sales_Jan:16248,sessions_Jan:1436,ctr_Feb:0.0051,cvr_Feb:0.1419,sales_Feb:22032,sessions_Feb:1785,ctr_Mar:0.0032,cvr_Mar:0.1208,sales_Mar:23656,sessions_Mar:2043,ctr_Apr:0.0054,cvr_Apr:0.1727,sales_Apr:25546,sessions_Apr:1985 },
+  'PP-STW-FBA':    { name:'Whey Strawberry',           ctr_Jan:0.0056,cvr_Jan:0.0545,sales_Jan:10292,sessions_Jan:1627,ctr_Feb:0.0057,cvr_Feb:0.0461,sales_Feb:10438,sessions_Feb:1723,ctr_Mar:0.0051,cvr_Mar:0.0804,sales_Mar:13152,sessions_Mar:1480,ctr_Apr:0.0051,cvr_Apr:0.1408,sales_Apr:13273,sessions_Apr:1871 },
+  'EFM-TML-FBA':   { name:'Collagen Unflavored',       ctr_Jan:0.0024,cvr_Jan:0.0988,sales_Jan:8529,sessions_Jan:487,ctr_Feb:0.0014,cvr_Feb:0.1946,sales_Feb:12414,sessions_Feb:583,ctr_Mar:0.0024,cvr_Mar:0.3178,sales_Mar:14031,sessions_Mar:642,ctr_Apr:0.0025,cvr_Apr:0.3196,sales_Apr:12886,sessions_Apr:672 },
+  'PP-HD-FBA':     { name:'Whey Cookies n Cream',      ctr_Jan:0.0059,cvr_Jan:0.1586,sales_Jan:9878,sessions_Jan:1166,ctr_Feb:0.0065,cvr_Feb:0.1061,sales_Feb:12153,sessions_Feb:1380,ctr_Mar:0.0033,cvr_Mar:0.0933,sales_Mar:14883,sessions_Mar:1534,ctr_Apr:0.0048,cvr_Apr:0.1053,sales_Apr:15728,sessions_Apr:1532 },
+  'EFM-MCVC-FBA':  { name:'Coffee Creamer Vanilla',    ctr_Jan:0.0087,cvr_Jan:0.0827,sales_Jan:7276,sessions_Jan:2094,ctr_Feb:0.0084,cvr_Feb:0.0859,sales_Feb:13299,sessions_Feb:3924,ctr_Mar:0.0087,cvr_Mar:0.0692,sales_Mar:14205,sessions_Mar:4220,ctr_Apr:0.0113,cvr_Apr:0.0777,sales_Apr:15086,sessions_Apr:4078 },
+  'PRO-TB-FBA':    { name:'Whey Unflavored',            ctr_Jan:0.0026,cvr_Jan:0.2105,sales_Jan:7994,sessions_Jan:801,ctr_Feb:0.0025,cvr_Feb:0.0946,sales_Feb:10788,sessions_Feb:879,ctr_Mar:0.0021,cvr_Mar:0.3452,sales_Mar:12803,sessions_Mar:1024,ctr_Apr:0.0024,cvr_Apr:0.1507,sales_Apr:15013,sessions_Apr:1026 },
+  'EFM-NCP-FBA':   { name:'Casein Dark Choco',          ctr_Jan:0.0048,cvr_Jan:0.0764,sales_Jan:7898,sessions_Jan:1184,ctr_Feb:0.005,cvr_Feb:0.0976,sales_Feb:7349,sessions_Feb:1140,ctr_Mar:0.0039,cvr_Mar:0.3158,sales_Mar:5149,sessions_Mar:792,ctr_Apr:0.0047,cvr_Apr:0.1062,sales_Apr:10098,sessions_Apr:1345 },
+  'PRO-MBM-FBA':   { name:'Whey Mocha',                ctr_Jan:0.0045,cvr_Jan:0.0867,sales_Jan:5654,sessions_Jan:870,ctr_Feb:0.0024,cvr_Feb:0.1714,sales_Feb:8449,sessions_Feb:1077,ctr_Mar:0.0018,cvr_Mar:0.1601,sales_Mar:11308,sessions_Mar:1206,ctr_Apr:0.0034,cvr_Apr:0.2233,sales_Apr:12868,sessions_Apr:1288 },
+  'PP-BAN-FBA':    { name:'Whey Banana',               ctr_Jan:0.0078,cvr_Jan:0.08,sales_Jan:6089,sessions_Jan:1130,ctr_Feb:0.0066,cvr_Feb:0.1321,sales_Feb:10429,sessions_Feb:1636,ctr_Mar:0.0048,cvr_Mar:0.0678,sales_Mar:10149,sessions_Mar:1477,ctr_Apr:0.0071,cvr_Apr:0.2055,sales_Apr:10708,sessions_Apr:1743 },
+  'PAN-CC-FBA':    { name:'Pancake Mix Choco Chip',     ctr_Jan:0.0053,cvr_Jan:0.0704,sales_Jan:3935,sessions_Jan:1337,ctr_Feb:0.0065,cvr_Feb:0.0837,sales_Feb:3455,sessions_Feb:1348,ctr_Mar:0.0081,cvr_Mar:0.1157,sales_Mar:3583,sessions_Mar:1011,ctr_Apr:0.0057,cvr_Apr:0.0949,sales_Apr:3647,sessions_Apr:1207 },
+  'PWO-LEM-FBA':   { name:'Pre-Workout Lemonade',      ctr_Jan:0.0055,cvr_Jan:0.1429,sales_Jan:2899,sessions_Jan:235,ctr_Feb:0.0043,cvr_Feb:0.1157,sales_Feb:3899,sessions_Feb:542,ctr_Mar:0.0045,cvr_Mar:0.0767,sales_Mar:4549,sessions_Mar:560,ctr_Apr:0.0022,cvr_Apr:0.1623,sales_Apr:4149,sessions_Apr:380 },
+  'EFM-CHOCC-FBA': { name:'Collagen Choco',             ctr_Jan:0.0019,cvr_Jan:0.0781,sales_Jan:1485,sessions_Jan:181,ctr_Feb:0.0027,cvr_Feb:0.1127,sales_Feb:2025,sessions_Feb:212,ctr_Mar:0.0048,cvr_Mar:0.8,sales_Mar:1080,sessions_Mar:124,ctr_Apr:0.002,cvr_Apr:0.14,sales_Apr:1755,sessions_Apr:159 },
+  'ELI-BER-FBA':   { name:'Electrolyte Berry',          ctr_Jan:0.0014,cvr_Jan:0.1667,sales_Jan:1589,sessions_Jan:200,ctr_Feb:0.0021,cvr_Feb:0.1512,sales_Feb:1739,sessions_Feb:250,ctr_Mar:0.0018,cvr_Mar:0.0602,sales_Mar:2579,sessions_Mar:289,ctr_Apr:0.0012,cvr_Apr:0.3243,sales_Apr:2489,sessions_Apr:256 },
+  'EFM-TGPPC-FBA': { name:'Reds + Greens Pina Colada',  ctr_Jan:0.0044,cvr_Jan:0.1263,sales_Jan:1170,sessions_Jan:215,ctr_Feb:0.0036,cvr_Feb:0.1049,sales_Feb:2294,sessions_Feb:327,ctr_Mar:0.0034,cvr_Mar:0.1648,sales_Mar:2564,sessions_Mar:408,ctr_Apr:0.0028,cvr_Apr:0.1064,sales_Apr:2654,sessions_Apr:508 },
+  'PWO-DF-FBA':    { name:'Pre-Workout Dragon Fruit',   ctr_Jan:0.004,cvr_Jan:0.1711,sales_Jan:1100,sessions_Jan:152,ctr_Feb:0.0042,cvr_Feb:0.1193,sales_Feb:1400,sessions_Feb:186,ctr_Mar:0.0041,cvr_Mar:0.0482,sales_Mar:1400,sessions_Mar:183,ctr_Apr:0.0052,cvr_Apr:0.1228,sales_Apr:1550,sessions_Apr:149 },
+  'PRO-CPP-FBA':   { name:'Plant Protein Choco',        ctr_Jan:0.0014,cvr_Jan:0,sales_Jan:780,sessions_Jan:110,ctr_Feb:0.0029,cvr_Feb:0.25,sales_Feb:1020,sessions_Feb:150,ctr_Mar:0.0031,cvr_Mar:0.0976,sales_Mar:1920,sessions_Mar:194,ctr_Apr:0.0021,cvr_Apr:0.2208,sales_Apr:1560,sessions_Apr:191 },
+  'EFM-LC-FBA':    { name:'Collagen Lemonade',           ctr_Jan:0.003,cvr_Jan:0.25,sales_Jan:900,sessions_Jan:100,ctr_Feb:0.0005,cvr_Feb:0.28,sales_Feb:1260,sessions_Feb:113,ctr_Mar:0.0019,cvr_Mar:0.55,sales_Mar:1125,sessions_Mar:110,ctr_Apr:0.0031,cvr_Apr:0.4211,sales_Apr:1755,sessions_Apr:137 },
+  'PRO-VPP-FBA':   { name:'Plant Protein Vanilla',      ctr_Jan:0.0043,cvr_Jan:0.0328,sales_Jan:711,sessions_Jan:217,ctr_Feb:0.0041,cvr_Feb:0.0841,sales_Feb:1020,sessions_Feb:226,ctr_Mar:0.0044,cvr_Mar:0.1272,sales_Mar:1620,sessions_Mar:319,ctr_Apr:0.0037,cvr_Apr:0.1029,sales_Apr:1551,sessions_Apr:273 },
+  'ELI-CIT-FBA':   { name:'Electrolyte Citrus',          ctr_Jan:0.0012,cvr_Jan:0,sales_Jan:870,sessions_Jan:125,ctr_Feb:0.0029,cvr_Feb:0.2,sales_Feb:1500,sessions_Feb:117,ctr_Mar:0.0036,cvr_Mar:0.5882,sales_Mar:1739,sessions_Mar:151,ctr_Apr:0.003,cvr_Apr:0.1923,sales_Apr:1889,sessions_Apr:235 },
+  'PRO-CPBPP-FBA': { name:'Plant Protein Choco PB',     ctr_Jan:0.0011,cvr_Jan:0.1346,sales_Jan:780,sessions_Jan:115,ctr_Feb:0.0026,cvr_Feb:0.0833,sales_Feb:1020,sessions_Feb:124,ctr_Mar:0.0017,cvr_Mar:0.0588,sales_Mar:1011,sessions_Mar:152,ctr_Apr:0.0016,cvr_Apr:0.2909,sales_Apr:720,sessions_Apr:161 },
+  'PWOSF-SC-FBA':  { name:'Pre-Workout Cherry',         ctr_Jan:0.0046,cvr_Jan:0.0575,sales_Jan:750,sessions_Jan:180,ctr_Feb:0.0037,cvr_Feb:0.1087,sales_Feb:1150,sessions_Feb:201,ctr_Mar:0.0046,cvr_Mar:0.1119,sales_Mar:1300,sessions_Mar:246,ctr_Apr:0.0063,cvr_Apr:0.1104,sales_Apr:1050,sessions_Apr:280 },
+  'EFM-KO-FBA':    { name:'Krill Oil Capsules',          ctr_Jan:0.0011,cvr_Jan:0.04,sales_Jan:240,sessions_Jan:88,ctr_Feb:0.0042,cvr_Feb:0.125,sales_Feb:720,sessions_Feb:107,ctr_Mar:0.0027,cvr_Mar:0.027,sales_Mar:660,sessions_Mar:95,ctr_Apr:0.0017,cvr_Apr:0.3214,sales_Apr:690,sessions_Apr:102 },
+};
+
+// ── Top 80% helper ─────────────────────────────────────────
+function top80(dataObj, monthIdx) {
+  const entries = Object.entries(dataObj).map(([k,v]) => [k, v.sales[monthIdx]||0]);
+  entries.sort((a,b)=>b[1]-a[1]);
+  const grand = entries.reduce((s,[,v])=>s+v,0);
+  let cum=0; const keys=new Set();
+  for(const [k,v] of entries){ cum+=v; keys.add(k); if(cum/grand>=0.8) break; }
+  return keys;
+}
+function top80ppc(month) {
+  const mk = 'sales_'+month;
+  const entries = Object.entries(PPC).map(([k,v]) => [k, v[mk]||0]);
+  entries.sort((a,b)=>b[1]-a[1]);
+  const grand = entries.reduce((s,[,v])=>s+v,0);
+  let cum=0; const keys=new Set();
+  for(const [k,v] of entries){ cum+=v; keys.add(k); if(cum/grand>=0.8) break; }
+  return keys;
+}
+
+// ══════════════════════════════════════════════════════════
+// PARETO CHART
+// ══════════════════════════════════════════════════════════
+let pChart;
+function buildPareto(month) {
+  const mIdx = ['Nov','Dec','Jan','Feb','Mar','Apr'].indexOf(month);
+  const sorted = Object.entries(GROWTH).map(([k,v])=>({k,name:v.name,s:v.sales[mIdx]||0}))
+    .sort((a,b)=>b.s-a.s);
+  const total = sorted.reduce((s,d)=>s+d.s,0);
+  let cum=0, cutoff=-1;
+  const cumPct = sorted.map((d,i)=>{ cum+=d.s; if(cutoff<0&&cum/total>=0.8) cutoff=i; return Math.round(cum/total*1000)/10; });
+  const barColors = sorted.map((_,i)=>i<=cutoff?'#185FA5':'#B5D4F4');
+  const borderColors = sorted.map((_,i)=>i<=cutoff?'#185FA5':'#378ADD');
+  const top80sales = sorted.slice(0,cutoff+1).reduce((s,d)=>s+d.s,0);
+  document.getElementById('pareto-info').textContent =
+    `${cutoff+1} SKUs = 80% of revenue   ·   $${Math.round(top80sales).toLocaleString()} of $${Math.round(total).toLocaleString()} total`;
+
+  const ctx = document.getElementById('pareto-c').getContext('2d');
+  if(pChart) pChart.destroy();
+  pChart = new Chart(ctx, {
+    data: {
+      labels: sorted.map(d=>d.name),
+      datasets: [
+        { type:'bar', label:'Sales', data:sorted.map(d=>Math.round(d.s)), backgroundColor:barColors, borderColor:borderColors, borderWidth:0.5, yAxisID:'y' },
+        { type:'line', label:'Cumulative %', data:cumPct, borderColor:'#D85A30', borderWidth:2, pointRadius:0, pointHoverRadius:4, pointHoverBackgroundColor:'#D85A30', fill:false, tension:0, yAxisID:'y2' }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false, animation:{duration:200},
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{label:ctx=>ctx.datasetIndex===0?(' $'+ctx.parsed.y.toLocaleString()):(' '+ctx.parsed.y.toFixed(1)+'% cumulative')}}
+      },
+      scales:{
+        x:{ticks:{color:'#9a9794',font:{size:9},maxRotation:45,autoSkip:false,callback:(v,i)=>{const l=sorted[i].name;return l.length>13?l.slice(0,12)+'…':l;}},grid:{display:false}},
+        y:{position:'left',title:{display:true,text:'Sales ($)',font:{size:10},color:'#9a9794'},ticks:{color:'#9a9794',font:{size:10},callback:v=>'$'+(v>=1000?(v/1000).toFixed(0)+'k':v)},grid:{color:'rgba(0,0,0,0.05)'}},
+        y2:{position:'right',min:0,max:100,title:{display:true,text:'Cumulative %',font:{size:10},color:'#D85A30'},ticks:{color:'#D85A30',font:{size:10},callback:v=>v+'%'},grid:{display:false}}
+      }
+    },
+    plugins:[{id:'80line',afterDraw(chart){const y2=chart.scales.y2,y80=y2.getPixelForValue(80),{left,right}=chart.chartArea,ctx=chart.ctx;ctx.save();ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(216,90,48,0.4)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,y80);ctx.lineTo(right,y80);ctx.stroke();ctx.fillStyle='rgba(216,90,48,0.65)';ctx.font='10px DM Sans,sans-serif';ctx.fillText('80%',right+6,y80+4);ctx.restore();}}]
+  });
+}
+document.getElementById('p-month').addEventListener('change',e=>buildPareto(e.target.value));
+
+// ══════════════════════════════════════════════════════════
+// BUBBLE CHART
+// ══════════════════════════════════════════════════════════
+let bChart;
+function buildBubble(month, xKey, yKey) {
+  const top = top80ppc(month);
+  const maxSales = Math.max(...Object.values(PPC).map(d=>d['sales_'+month]||0));
+  const minR=6, maxR=40;
+  const primary=[], secondary=[];
+  for(const [k,d] of Object.entries(PPC)){
+    const x=d[xKey+'_'+month]||0, y=d[yKey+'_'+month]||0, s=d['sales_'+month]||0;
+    const r=minR+(s/maxSales)*(maxR-minR);
+    const pt={x,y,r,_name:d.name,_sku:k,_sales:s,_ctr:d['ctr_'+month],_cvr:d['cvr_'+month],_sessions:d['sessions_'+month]};
+    (top.has(k)?primary:secondary).push(pt);
+  }
+  const xLabel=xKey==='sessions'?'Sessions':'Total Sales ($)';
+  const yLabel=yKey==='cvr'?'Ad CVR%':'Ad CTR%';
+  const ctx=document.getElementById('bubble-c').getContext('2d');
+  if(bChart) bChart.destroy();
+  bChart=new Chart(ctx,{
+    type:'bubble',
+    data:{datasets:[
+      {label:'Top 80%',data:primary,backgroundColor:'rgba(24,95,165,0.75)',borderColor:'#185FA5',borderWidth:1},
+      {label:'Other',data:secondary,backgroundColor:'rgba(181,212,244,0.6)',borderColor:'#378ADD',borderWidth:1}
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:{duration:200},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{
+        x:{title:{display:true,text:xLabel,font:{size:11},color:'#9a9794'},grid:{color:'rgba(0,0,0,0.05)'},ticks:{color:'#9a9794',callback:v=>xKey==='sales'?'$'+(v/1000).toFixed(0)+'k':v.toLocaleString()}},
+        y:{title:{display:true,text:yLabel,font:{size:11},color:'#9a9794'},grid:{color:'rgba(0,0,0,0.05)'},ticks:{color:'#9a9794',callback:v=>(v*100).toFixed(1)+'%'}}
+      },
+      onHover(evt,els){document.getElementById('bubble-c').style.cursor=els.length?'pointer':'default';}
+    }
+  });
+  const tip=document.getElementById('b-tip');
+  const wrap=document.getElementById('bubble-c').parentElement;
+  document.getElementById('bubble-c').addEventListener('mousemove',evt=>{
+    const els=bChart.getElementsAtEventForMode(evt,'nearest',{intersect:true},false);
+    if(!els.length){tip.style.opacity=0;return;}
+    const d=bChart.data.datasets[els[0].datasetIndex].data[els[0].index];
+    tip.innerHTML=`<strong>${d._name}</strong><div class="row"><span>SKU</span><span class="val">${d._sku}</span></div><div class="row"><span>Total Sales</span><span class="val">$${Math.round(d._sales).toLocaleString()}</span></div><div class="row"><span>Sessions</span><span class="val">${Math.round(d._sessions).toLocaleString()}</span></div><div class="row"><span>Ad CVR</span><span class="val">${(d._cvr*100).toFixed(1)}%</span></div><div class="row"><span>Ad CTR</span><span class="val">${(d._ctr*100).toFixed(2)}%</span></div>`;
+    const rect=wrap.getBoundingClientRect();
+    tip.style.left=(evt.clientX-rect.left+14)+'px';
+    tip.style.top=(evt.clientY-rect.top-10)+'px';
+    tip.style.opacity=1;
+  });
+  document.getElementById('bubble-c').addEventListener('mouseleave',()=>{tip.style.opacity=0;});
+}
+function refreshBubble(){buildBubble(document.getElementById('b-month').value,document.getElementById('b-x').value,document.getElementById('b-y').value);}
+document.getElementById('b-month').addEventListener('change',refreshBubble);
+document.getElementById('b-y').addEventListener('change',refreshBubble);
+document.getElementById('b-x').addEventListener('change',refreshBubble);
+
+// ══════════════════════════════════════════════════════════
+// GROWTH CHART
+// ══════════════════════════════════════════════════════════
+let gChart;
+const TOP80_GROWTH = top80(GROWTH, 5); // Apr index
+let selectedKeys = [...TOP80_GROWTH];
+
+function getGrowthKeys(){
+  const v=document.getElementById('g-view').value;
+  if(v==='top80') return [...TOP80_GROWTH];
+  if(v==='all') return Object.keys(GROWTH);
+  return selectedKeys;
+}
+
+function buildGrowth(){
+  const keys=getGrowthKeys();
+  const scale=document.getElementById('g-scale').value;
+  const ctx=document.getElementById('growth-c').getContext('2d');
+  if(gChart) gChart.destroy();
+  const datasets=keys.map((k,i)=>{
+    const d=GROWTH[k];
+    return {label:d.name,data:scale==='units'?d.units:d.sales,borderColor:COLORS[i%COLORS.length],backgroundColor:COLORS[i%COLORS.length]+'18',borderWidth:2,pointRadius:3,pointHoverRadius:5,tension:0.3,fill:false,spanGaps:true};
+  });
+  gChart=new Chart(ctx,{
+    type:'line',
+    data:{labels:MONTHS_6,datasets},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:{duration:200},
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{display:keys.length<=6,position:'bottom',labels:{font:{size:11},boxWidth:10,padding:14,color:'#9a9794'}},
+        tooltip:{callbacks:{label:ctx=>{const v=ctx.parsed.y;if(v===null)return null;return ' '+ctx.dataset.label+': '+(scale==='abs'?'$'+Math.round(v).toLocaleString():Math.round(v)+' units');}}}
+      },
+      scales:{
+        x:{ticks:{color:'#9a9794',font:{size:11}},grid:{color:'rgba(0,0,0,0.05)'}},
+        y:{ticks:{color:'#9a9794',font:{size:11},callback:v=>scale==='abs'?('$'+(v>=1000?(v/1000).toFixed(0)+'k':v)):Math.round(v)+' u'},grid:{color:'rgba(0,0,0,0.05)'}}
+      }
+    }
+  });
+  renderGrowthStats(keys,scale);
+}
+
+function renderGrowthStats(keys,scale){
+  const el=document.getElementById('g-stats');
+  if(keys.length>6){el.innerHTML='';return;}
+  el.innerHTML=keys.map(k=>{
+    const d=GROWTH[k];
+    const arr=scale==='units'?d.units:d.sales;
+    const first=arr.find(v=>v>0)||0;
+    const last=arr[5];
+    const pct=first>0?Math.round((last-first)/first*100):0;
+    const cls=pct>=0?'pos':'neg', arrow=pct>=0?'↑':'↓';
+    const dispVal=scale==='units'?Math.round(last)+' units':'$'+Math.round(last).toLocaleString();
+    return `<div class="stat"><div class="lbl">${d.name}</div><div class="val">${dispVal}</div><div class="chg ${cls}">${arrow} ${Math.abs(pct)}% vs Nov</div></div>`;
+  }).join('');
+}
+
+function renderPicker(){
+  const el=document.getElementById('g-picker');
+  el.innerHTML=Object.entries(GROWTH).map(([k,v])=>
+    `<button class="sku-btn ${selectedKeys.includes(k)?'active':''}" data-k="${k}">${v.name}</button>`
+  ).join('');
+  el.querySelectorAll('.sku-btn').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const k=btn.dataset.k;
+      selectedKeys=selectedKeys.includes(k)?selectedKeys.filter(x=>x!==k):[...selectedKeys,k];
+      btn.classList.toggle('active');
+      buildGrowth();
+    });
+  });
+}
+document.getElementById('g-view').addEventListener('change',e=>{
+  document.getElementById('g-picker').style.display=e.target.value==='custom'?'grid':'none';
+  buildGrowth();
+});
+document.getElementById('g-scale').addEventListener('change',buildGrowth);
+
+// ── Init all charts ────────────────────────────────────────
+buildPareto('Apr');
+refreshBubble();
+renderPicker();
+buildGrowth();
+</script>
+</body>
+</html>
