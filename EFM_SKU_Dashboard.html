@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EFM — SKU Performance Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --blue:#185FA5; --blue-lt:#B5D4F4; --orange:#D85A30; --green:#1D9E75;
+    --ink:#1a1917; --ink2:#5a5754; --ink3:#9a9794; --rule:rgba(0,0,0,0.08);
+    --bg:#f4f2ee; --card:#fff; --mono:'DM Mono',monospace; --sans:'DM Sans',sans-serif;
+  }
+  body { font-family:var(--sans); background:var(--bg); color:var(--ink); min-height:100vh; padding:2.5rem 2rem 4rem; }
+  .masthead { max-width:980px; margin:0 auto 2rem; display:flex; align-items:flex-end; justify-content:space-between; gap:1rem; flex-wrap:wrap; border-bottom:1px solid var(--rule); padding-bottom:1.25rem; }
+  .masthead .title { font-size:26px; font-weight:300; letter-spacing:-.02em; }
+  .masthead .sub { font-size:12px; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink3); margin-bottom:4px; }
+  .masthead .meta { font-family:var(--mono); font-size:11px; color:var(--ink3); text-align:right; line-height:1.9; }
+  .tabs { max-width:980px; margin:0 auto 1.5rem; display:flex; gap:4px; flex-wrap:wrap; }
+  .tab { font-family:var(--sans); font-size:12px; font-weight:500; letter-spacing:.06em; text-transform:uppercase; padding:7px 16px; border:1px solid var(--rule); border-radius:6px; background:transparent; color:var(--ink3); cursor:pointer; transition:all .15s; }
+  .tab:hover { color:var(--ink); border-color:rgba(0,0,0,0.2); }
+  .tab.active { background:var(--ink); color:#fff; border-color:var(--ink); }
+  .panel { display:none; max-width:980px; margin:0 auto; }
+  .panel.active { display:block; }
+  .card { background:var(--card); border-radius:12px; border:1px solid var(--rule); padding:1.75rem 1.75rem 1.5rem; margin-bottom:1.25rem; }
+  .card-title { font-size:11px; font-weight:500; letter-spacing:.1em; text-transform:uppercase; color:var(--ink3); margin-bottom:1.25rem; }
+  .ctrl-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+  .ctrl-row label { font-size:12px; color:var(--ink3); font-weight:500; letter-spacing:.06em; text-transform:uppercase; }
+  .ctrl-row select { font-family:var(--sans); font-size:12px; padding:5px 10px; border:1px solid rgba(0,0,0,0.15); border-radius:6px; background:#fff; color:var(--ink); cursor:pointer; outline:none; }
+  .ctrl-row select:hover { border-color:rgba(0,0,0,0.3); }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; font-size:11px; color:var(--ink3); margin-bottom:10px; align-items:center; }
+  .leg-dot { width:9px; height:9px; border-radius:50%; display:inline-block; margin-right:5px; vertical-align:middle; }
+  .leg-sq { width:9px; height:9px; border-radius:2px; display:inline-block; margin-right:5px; vertical-align:middle; }
+  .chart-wrap { position:relative; width:100%; height:400px; }
+  .chart-wrap-sm { position:relative; width:100%; height:360px; }
+  .tip { position:absolute; background:var(--card); border:1px solid rgba(0,0,0,0.1); border-radius:10px; padding:10px 14px; font-size:12px; pointer-events:none; opacity:0; transition:opacity .12s; max-width:220px; z-index:20; box-shadow:0 4px 20px rgba(0,0,0,0.08); }
+  .tip strong { font-size:13px; font-weight:500; display:block; margin-bottom:5px; }
+  .tip .row { display:flex; justify-content:space-between; gap:12px; color:var(--ink3); line-height:1.9; }
+  .tip .val { color:var(--ink); font-weight:500; font-family:var(--mono); font-size:11px; }
+  .sku-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(155px,1fr)); gap:5px; margin-bottom:14px; }
+  .sku-btn { font-family:var(--sans); font-size:11px; padding:5px 8px; border:1px solid rgba(0,0,0,0.12); border-radius:5px; background:#fff; color:var(--ink3); cursor:pointer; text-align:left; line-height:1.3; transition:all .1s; }
+  .sku-btn.active { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .sku-btn:hover:not(.active) { background:var(--bg); color:var(--ink); }
+  .stats-row { display:flex; gap:12px; flex-wrap:wrap; margin-top:14px; }
+  .stat { background:var(--bg); border-radius:8px; padding:9px 14px; min-width:130px; }
+  .stat .lbl { font-size:10px; font-weight:500; letter-spacing:.07em; text-transform:uppercase; color:var(--ink3); margin-bottom:3px; }
+  .stat .val { font-size:17px; font-weight:300; color:var(--ink); font-family:var(--mono); }
+  .stat .chg { font-size:11px; margin-top:2px; }
+  .pos { color:var(--green); } .neg { color:var(--orange); }
+  .info-bar { font-family:var(--mono); font-size:11px; color:var(--ink3); margin-top:10px; }
+  /* ROAS table */
+  .roas-table-wrap { overflow-x:auto; margin-top:4px; }
+  table.roas-tbl { width:100%; border-collapse:collapse; font-size:12px; }
+  table.roas-tbl th { font-size:10px; font-weight:500; letter-spacing:.07em; text-transform:uppercase; color:var(--ink3); padding:6px 10px; text-align:right; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  table.roas-tbl th:first-child { text-align:left; }
+  table.roas-tbl td { padding:7px 10px; border-bottom:1px solid var(--rule); text-align:right; font-family:var(--mono); font-size:11px; color:var(--ink2); }
+  table.roas-tbl td:first-child { text-align:left; font-family:var(--sans); font-size:12px; color:var(--ink); font-weight:500; }
+  table.roas-tbl tr:last-child td { border-bottom:none; }
+  table.roas-tbl tr:hover td { background:var(--bg); }
+  .roas-hi { color:var(--green); font-weight:500; }
+  .roas-lo { color:var(--orange); }
+  .pill { display:inline-block; padding:2px 7px; border-radius:20px; font-size:10px; font-weight:500; }
+  .pill-g { background:#d4f0e4; color:#0f6e45; }
+  .pill-o { background:#fde8df; color:#a03a1a; }
+  .footer { max-width:980px; margin:2rem auto 0; font-family:var(--mono); font-size:11px; color:var(--ink3); text-align:right; border-top:1px solid var(--rule); padding-top:1rem; }
+</style>
+</head>
+<body>
+
+<div class="masthead">
+  <div>
+    <div class="sub">Earth Fed Muscle</div>
+    <div class="title">SKU Performance Dashboard</div>
+  </div>
+  <div class="meta">Jan 2026 – Apr 2026<br>26 SKUs &nbsp;·&nbsp; Amazon US</div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="showTab('pareto',this)">Revenue Mix</button>
+  <button class="tab" onclick="showTab('bubble',this)">Ad Performance</button>
+  <button class="tab" onclick="showTab('growth',this)">Growth Trends</button>
+  <button class="tab" onclick="showTab('roas',this)">ROAS</button>
+</div>
+
+<!-- PANEL 1: PARETO -->
+<div class="panel active" id="panel-pareto">
+  <div class="card">
+    <div class="card-title">Revenue mix — which SKUs drive 80% of sales</div>
+    <div class="ctrl-row">
+      <label>Month</label>
+      <select id="p-month">
+        <option value="Nov">Nov 2025</option><option value="Dec">Dec 2025</option>
+        <option value="Jan">Jan 2026</option><option value="Feb">Feb 2026</option>
+        <option value="Mar">Mar 2026</option><option value="Apr" selected>Apr 2026</option>
+      </select>
+    </div>
+    <div class="legend">
+      <span><span class="leg-sq" style="background:var(--blue);"></span>Top 80% revenue SKUs</span>
+      <span><span class="leg-sq" style="background:var(--blue-lt);border:1px solid #378ADD;"></span>Remaining SKUs</span>
+      <span style="display:flex;align-items:center;gap:4px;"><span style="width:20px;height:0;border-top:2px dashed var(--orange);display:inline-block;vertical-align:middle;"></span>Cumulative %</span>
+    </div>
+    <div class="chart-wrap-sm"><canvas id="pareto-c"></canvas></div>
+    <div class="info-bar" id="pareto-info"></div>
+  </div>
+</div>
+
+<!-- PANEL 2: BUBBLE -->
+<div class="panel" id="panel-bubble">
+  <div class="card">
+    <div class="card-title">Ad performance — CVR, CTR, sessions &amp; sales by SKU</div>
+    <div class="ctrl-row">
+      <label>Month</label>
+      <select id="b-month">
+        <option value="Jan">Jan 2026</option><option value="Feb">Feb 2026</option>
+        <option value="Mar">Mar 2026</option><option value="Apr" selected>Apr 2026</option>
+      </select>
+      <label style="margin-left:6px;">Y-axis</label>
+      <select id="b-y"><option value="cvr" selected>Ad CVR%</option><option value="ctr">Ad CTR%</option></select>
+      <label style="margin-left:6px;">X-axis</label>
+      <select id="b-x"><option value="sessions" selected>Sessions</option><option value="sales">Total Sales ($)</option></select>
+    </div>
+    <div class="legend">
+      <span><span class="leg-dot" style="background:var(--blue);"></span>Top 80% revenue SKUs</span>
+      <span><span class="leg-dot" style="background:var(--blue-lt);border:1px solid #378ADD;"></span>Remaining SKUs</span>
+      <span>Bubble size = total sales</span>
+    </div>
+    <div class="chart-wrap" style="position:relative;">
+      <div class="tip" id="b-tip"></div>
+      <canvas id="bubble-c"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- PANEL 3: GROWTH -->
+<div class="panel" id="panel-growth">
+  <div class="card">
+    <div class="card-title">Growth trends — Nov 2025 through Apr 2026</div>
+    <div class="ctrl-row">
+      <label>View</label>
+      <select id="g-view">
+        <option value="top80">Top 80% SKUs</option>
+        <option value="all">All SKUs</option>
+        <option value="custom">Custom selection</option>
+      </select>
+      <label style="margin-left:6px;">Scale</label>
+      <select id="g-scale"><option value="abs">Sales ($)</option><option value="units">Units sold</option></select>
+    </div>
+    <div class="sku-grid" id="g-picker" style="display:none;"></div>
+    <div class="chart-wrap"><canvas id="growth-c"></canvas></div>
+    <div class="stats-row" id="g-stats"></div>
+  </div>
+</div>
+
+<!-- PANEL 4: ROAS -->
+<div class="panel" id="panel-roas">
+  <div class="card">
+    <div class="card-title">ROAS by SKU — blended vs PPC</div>
+    <div class="ctrl-row">
+      <label>Month</label>
+      <select id="r-month">
+        <option value="Jan">Jan 2026</option><option value="Feb">Feb 2026</option>
+        <option value="Mar">Mar 2026</option><option value="Apr" selected>Apr 2026</option>
+      </select>
+      <label style="margin-left:6px;">Sort by</label>
+      <select id="r-sort">
+        <option value="roas">Blended ROAS</option>
+        <option value="ad_roas">PPC ROAS</option>
+        <option value="spend">Ad Spend</option>
+        <option value="total_sales">Total Sales</option>
+      </select>
+    </div>
+    <div class="legend">
+      <span><span class="leg-sq" style="background:#1D9E75;"></span>Blended ROAS (Total Sales / Ad Spend)</span>
+      <span><span class="leg-sq" style="background:var(--blue);"></span>PPC ROAS (Ad Sales / Ad Spend)</span>
+    </div>
+    <div class="chart-wrap-sm"><canvas id="roas-bar-c"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Full SKU breakdown</div>
+    <div class="roas-table-wrap">
+      <table class="roas-tbl" id="roas-tbl">
+        <thead>
+          <tr>
+            <th>SKU</th>
+            <th>Total Sales</th>
+            <th>Ad Sales</th>
+            <th>Ad Spend</th>
+            <th>Blended ROAS</th>
+            <th>PPC ROAS</th>
+            <th>ACoS</th>
+            <th>TACoS</th>
+          </tr>
+        </thead>
+        <tbody id="roas-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="footer">Earth Fed Muscle &nbsp;·&nbsp; Data sourced from Amazon Business Reports &amp; PPC Reporting &nbsp;·&nbsp; Jan–Apr 2026</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// ── Tab switching
+function showTab(id,btn){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  btn.classList.add('active');
+}
+
+const MONTHS_6=['Nov 2025','Dec 2025','Jan 2026','Feb 2026','Mar 2026','Apr 2026'];
+const COLORS=['#185FA5','#D85A30','#1D9E75','#7F77DD','#BA7517','#993556','#3F7700','#0F6E56','#993C1D','#3C3489','#639922','#854F0B','#72243E','#3B6D11','#633806','#4B1528','#0C447C','#27500A','#712B13','#26215C','#08503F','#634F00','#5F5E5A','#8A3C00','#2C4A00','#1A3A6B'];
+
+// Growth data (from Amazon Business Reports, Nov 2025 - Apr 2026)
+const GROWTH={
+  'PP-VAN-FBA':   {name:'Whey Vanilla',           sales:[126114,111694,139493,132925,151730,153782],units:[2103,1861,2148,2048,2336,2368]},
+  'PP-CHC-FBA':   {name:'Whey Chocolate',          sales:[59414,41992,66738,56517,58299,59183],units:[991,699,1028,870,898,913]},
+  'PP-LOVW-FBA':  {name:'Whey Peanut Butter',      sales:[26915,23087,30675,27286,32755,32470],units:[449,385,479,421,504,501]},
+  'EFM-CC-FBA':   {name:'Creatine Powder',          sales:[26008,20747,25196,24990,26315,27037],units:[652,520,631,627,659,677]},
+  'PRO-SC-FBA':   {name:'Whey Salted Chocolate',    sales:[24176,20377,23266,22032,23516,25546],units:[403,339,358,339,351,365]},
+  'PP-STW-FBA':   {name:'Whey Strawberry',          sales:[11058,7717,14671,10438,13077,13123],units:[158,110,201,143,177,175]},
+  'EFM-TML-FBA':  {name:'Collagen Unflavored',      sales:[12841,10977,13162,12414,13991,12886],units:[322,275,330,311,351,324]},
+  'PP-HD-FBA':    {name:'Whey Cookies n Cream',     sales:[11278,10448,13713,12153,14818,15728],units:[188,174,211,187,228,242]},
+  'EFM-MCVC-FBA': {name:'Coffee Creamer Vanilla',   sales:[9916,9496,11157,13299,14145,15056],units:[331,317,373,445,472,504]},
+  'PRO-TB-FBA':   {name:'Whey Unflavored',           sales:[11206,8229,12023,10788,12803,14948],units:[187,137,185,166,197,230]},
+  'EFM-NCP-FBA':  {name:'Casein Dark Choco',         sales:[9148,9298,11348,7299,5149,9948],units:[183,186,227,146,103,199]},
+  'PRO-MBM-FBA':  {name:'Whey Mocha',               sales:[8459,6959,8149,8449,11308,12868],units:[141,116,127,130,174,199]},
+  'PP-BAN-FBA':   {name:'Whey Banana',              sales:[3769,7204,7909,10429,10149,10708],units:[58,110,113,149,145,154]},
+  'PAN-CC-FBA':   {name:'Pancake Mix Choco Chip',    sales:[4415,3903,5470,3455,3519,3647],units:[138,122,171,108,110,114]},
+  'PWO-LEM-FBA':  {name:'Pre-Workout Lemonade',     sales:[3899,3799,4549,3899,4549,4149],units:[78,76,91,78,91,83]},
+  'ELI-BER-FBA':  {name:'Electrolyte Berry',         sales:[1709,1619,2369,1739,2579,2459],units:[57,54,79,58,86,82]},
+  'EFM-TGPPC-FBA':{name:'Reds + Greens Pina Colada', sales:[1530,1125,2070,2294,2564,2654],units:[34,25,46,51,57,59]},
+  'PWO-DF-FBA':   {name:'Pre-Workout Dragon Fruit',  sales:[1950,1050,1700,1400,1400,1550],units:[39,21,34,28,28,31]},
+  'PRO-CPP-FBA':  {name:'Plant Protein Choco',       sales:[1020,1131,1020,1020,1920,1560],units:[17,19,17,17,32,26]},
+  'EFM-LC-FBA':   {name:'Collagen Lemonade',          sales:[1035,900,1125,1260,1125,1755],units:[23,20,25,28,25,39]},
+  'PRO-VPP-FBA':  {name:'Plant Protein Vanilla',     sales:[1500,900,1251,1020,1620,1551],units:[25,15,21,17,27,26]},
+  'ELI-CIT-FBA':  {name:'Electrolyte Citrus',         sales:[1529,1649,1140,1500,1739,1859],units:[51,55,38,50,58,62]},
+  'PRO-CPBPP-FBA':{name:'Plant Protein Choco PB',    sales:[1080,600,891,1020,1011,720],units:[18,10,15,17,17,12]},
+  'PWOSF-SC-FBA': {name:'Pre-Workout Cherry',        sales:[1150,950,1550,1150,1300,1050],units:[23,19,31,23,26,21]},
+  'EFM-KO-FBA':   {name:'Krill Oil Capsules',         sales:[570,540,420,720,630,690],units:[19,18,14,24,21,23]},
+  'EFM-CHOCC-FBA':{name:'Collagen Choco',             sales:[1350,1620,1980,2025,1080,1755],units:[30,36,44,45,24,39]},
+};
+
+// PPC data (from PPC reporting spreadsheet, Jan-Apr 2026)
+const PPC_DATA={
+  'PP-VAN-FBA':   {name:'Whey Vanilla',           spend:[8340.89,8178.44,10270.1,9886.51],ad_sales:[21989.4,26125.84,33481.24,40935.0],total_sales:[94313.06,132989.79,151989.66,154431.43],ad_roas:[2.64,3.19,3.26,4.14],roas:[11.31,16.26,14.8,15.62],units:[1452,2049,2344,2378]},
+  'PP-CHC-FBA':   {name:'Whey Chocolate',          spend:[365.66,631.17,651.82,633.72],ad_sales:[2364.61,3636.4,3708.39,4302.31],total_sales:[49145.29,56516.54,58429.1,59378.35],ad_roas:[6.47,5.76,5.69,6.79],roas:[134.4,89.54,89.64,93.7],units:[757,870,899,916]},
+  'PP-LOVW-FBA':  {name:'Whey Peanut Butter',      spend:[388.72,505.22,648.28,685.19],ad_sales:[1311.79,1919.69,1766.69,2596.52],total_sales:[21279.3,27285.67,32819.95,32599.94],ad_roas:[3.37,3.8,2.73,3.79],roas:[54.74,54.01,50.63,47.58],units:[328,421,505,503]},
+  'EFM-CC-FBA':   {name:'Creatine Powder',          spend:[2174.39,2625.01,3233.9,2931.69],ad_sales:[2959.33,6280.7,6731.42,5987.64],total_sales:[16725.33,24989.91,26315.31,27156.72],ad_roas:[1.36,2.39,2.08,2.04],roas:[7.69,9.52,8.14,9.26],units:[419,627,659,680]},
+  'PRO-SC-FBA':   {name:'Whey Salted Chocolate',    spend:[435.98,788.86,1031.55,877.79],ad_sales:[2113.66,3676.38,4187.32,5853.09],total_sales:[16247.5,22031.61,23656.47,25546.35],ad_roas:[4.85,4.66,4.06,6.67],roas:[37.27,27.93,22.93,29.1],units:[250,339,353,365]},
+  'PP-STW-FBA':   {name:'Whey Strawberry',          spend:[1092.37,895.4,594.88,926.96],ad_sales:[2458.61,1755.72,1866.66,5279.6],total_sales:[10291.59,10437.57,13152.22,13273.23],ad_roas:[2.25,1.96,3.14,5.7],roas:[9.42,11.66,22.11,14.32],units:[141,143,178,177]},
+  'EFM-TML-FBA':  {name:'Collagen Unflavored',      spend:[196.78,414.61,301.17,493.35],ad_sales:[319.92,1294.71,1864.59,2814.38],total_sales:[8529.0,12414.03,14030.76,12886.29],ad_roas:[1.63,3.12,6.19,5.7],roas:[43.34,29.94,46.59,26.12],units:[214,311,352,324]},
+  'PP-HD-FBA':    {name:'Whey Cookies n Cream',     spend:[214.23,290.65,331.69,294.39],ad_sales:[1444.77,1232.81,1197.82,1027.82],total_sales:[9878.48,12153.13,14882.71,15727.58],ad_roas:[6.74,4.24,3.61,3.49],roas:[46.11,41.81,44.87,53.42],units:[152,187,229,242]},
+  'EFM-MCVC-FBA': {name:'Coffee Creamer Vanilla',   spend:[1150.92,2623.58,2353.93,1836.71],ad_sales:[2553.31,5487.37,5030.63,5035.5],total_sales:[7275.89,13298.83,14204.92,15085.76],ad_roas:[2.22,2.09,2.14,2.74],roas:[6.32,5.07,6.03,8.21],units:[243,445,474,505]},
+  'PRO-TB-FBA':   {name:'Whey Unflavored',           spend:[93.91,123.11,130.15,128.18],ad_sales:[501.88,395.93,1215.71,665.89],total_sales:[7993.77,10788.34,12803.03,15012.69],ad_roas:[5.34,3.22,9.34,5.19],roas:[85.12,87.63,98.37,117.12],units:[123,166,197,231]},
+  'EFM-NCP-FBA':  {name:'Casein Dark Choco',         spend:[703.16,495.25,31.11,685.1],ad_sales:[1684.67,1467.71,356.94,2458.52],total_sales:[7898.42,7348.53,5148.97,10097.98],ad_roas:[2.4,2.96,11.47,3.59],roas:[11.23,14.84,165.51,14.74],units:[158,147,103,202]},
+  'PRO-MBM-FBA':  {name:'Whey Mocha',               spend:[284.78,342.16,485.7,594.96],ad_sales:[894.85,2094.64,2450.55,3792.31],total_sales:[5654.13,8448.7,11308.26,12868.02],ad_roas:[3.14,6.12,5.05,6.37],roas:[19.85,24.69,23.28,21.63],units:[87,130,174,199]},
+  'PP-BAN-FBA':   {name:'Whey Banana',              spend:[266.98,623.19,603.31,391.57],ad_sales:[799.88,3082.51,1595.76,3053.49],total_sales:[6089.13,10428.51,10148.55,10708.47],ad_roas:[3.0,4.95,2.65,7.8],roas:[22.81,16.73,16.82,27.35],units:[87,149,145,154]},
+  'PAN-CC-FBA':   {name:'Pancake Mix Choco Chip',    spend:[837.46,1204.99,780.3,1007.07],ad_sales:[1684.55,3273.28,2760.35,3036.28],total_sales:[3934.77,3454.92,3582.88,3646.86],ad_roas:[2.01,2.72,3.54,3.01],roas:[4.7,2.87,4.59,3.62],units:[123,108,112,114]},
+  'PWO-LEM-FBA':  {name:'Pre-Workout Lemonade',     spend:[140.43,553.53,549.57,254.81],ad_sales:[674.87,1610.69,1054.78,1309.75],total_sales:[2899.42,3899.22,4549.09,4149.17],ad_roas:[4.81,2.91,1.92,5.14],roas:[20.65,7.04,8.28,16.28],units:[58,78,91,83]},
+  'EFM-CHOCC-FBA':{name:'Collagen Choco',            spend:[144.2,156.81,11.18,103.81],ad_sales:[259.95,354.92,209.96,329.93],total_sales:[1484.67,2024.55,1079.76,1754.61],ad_roas:[1.8,2.26,18.78,3.18],roas:[10.3,12.91,96.58,16.9],units:[33,45,24,39]},
+  'ELI-BER-FBA':  {name:'Electrolyte Berry',         spend:[82.09,146.02,140.71,55.56],ad_sales:[136.91,362.87,234.95,464.88],total_sales:[1589.47,1739.42,2579.14,2489.17],ad_roas:[1.67,2.49,1.67,8.37],roas:[19.36,11.91,18.33,44.8],units:[53,58,86,83]},
+  'EFM-TGPPC-FBA':{name:'Reds + Greens Pina Colada', spend:[158.04,264.07,295.92,316.41],ad_sales:[432.88,784.83,1350.7,1016.8],total_sales:[1169.74,2294.49,2564.43,2654.41],ad_roas:[2.74,2.97,4.56,3.21],roas:[7.4,8.69,8.67,8.39],units:[26,51,57,59]},
+  'PWO-DF-FBA':   {name:'Pre-Workout Dragon Fruit',  spend:[119.08,164.67,126.86,92.47],ad_sales:[696.87,724.87,194.96,399.93],total_sales:[1099.78,1399.72,1399.72,1549.69],ad_roas:[5.85,4.4,1.54,4.32],roas:[9.24,8.5,11.03,16.76],units:[22,28,28,31]},
+  'PRO-CPP-FBA':  {name:'Plant Protein Choco',       spend:[16.36,46.86,150.49,139.3],ad_sales:[0,384.94,484.92,632.83],total_sales:[779.87,1019.83,1919.68,1559.74],ad_roas:[0,8.21,3.22,4.54],roas:[47.67,21.76,12.76,11.2],units:[13,17,32,26]},
+  'EFM-LC-FBA':   {name:'Collagen Lemonade',          spend:[55.82,54.9,40.05,48.62],ad_sales:[347.92,319.93,499.89,354.92],total_sales:[899.8,1259.72,1124.75,1754.61],ad_roas:[6.23,5.83,12.48,7.3],roas:[16.12,22.95,28.08,36.09],units:[20,28,25,39]},
+  'PRO-VPP-FBA':  {name:'Plant Protein Vanilla',     spend:[201.05,174.14,257.2,211.52],ad_sales:[229.96,532.91,1146.78,826.86],total_sales:[710.88,1019.83,1619.73,1550.74],ad_roas:[1.14,3.06,4.46,3.91],roas:[3.54,5.86,6.3,7.33],units:[12,17,27,26]},
+  'ELI-CIT-FBA':  {name:'Electrolyte Citrus',         spend:[16.06,12.78,18.93,193.23],ad_sales:[0,59.98,376.9,451.85],total_sales:[869.71,1499.5,1739.42,1889.37],ad_roas:[0,4.69,19.91,2.34],roas:[54.15,117.33,91.89,9.78],units:[29,50,58,63]},
+  'PRO-CPBPP-FBA':{name:'Plant Protein Choco PB',    spend:[101.23,92.42,114.7,106.05],ad_sales:[434.93,254.96,264.96,948.34],total_sales:[779.87,1019.83,1010.83,719.88],ad_roas:[4.3,2.76,2.31,8.94],roas:[7.7,11.03,8.81,6.79],units:[13,17,17,12]},
+  'PWOSF-SC-FBA': {name:'Pre-Workout Cherry',        spend:[144.98,172.5,226.9,211.7],ad_sales:[275.95,617.9,879.84,818.83],total_sales:[749.85,1149.77,1299.74,1049.79],ad_roas:[1.9,3.58,3.88,3.87],roas:[5.17,6.67,5.73,4.96],units:[15,23,26,21]},
+  'EFM-KO-FBA':   {name:'Krill Oil Capsules',         spend:[42.35,80.68,67.89,48.75],ad_sales:[49.99,101.95,29.99,404.91],total_sales:[239.92,719.76,659.78,689.77],ad_roas:[1.18,1.26,0.44,8.31],roas:[5.67,8.92,9.72,14.15],units:[8,24,22,23]},
+  'EFM-MCCC-FBA': {name:'Coffee Creamer Chocolate',  spend:[0,0,0,0],ad_sales:[0,0,0,0],total_sales:[1139.62,989.67,1559.48,1829.39],ad_roas:[null,null,null,null],roas:[null,null,null,null],units:[38,33,52,61]},
+};
+
+const M4=['Jan','Feb','Mar','Apr'];
+function mIdx4(m){return M4.indexOf(m);}
+
+// ── Top 80% helpers
+function top80growth(mIdx){
+  const e=Object.entries(GROWTH).map(([k,v])=>[k,v.sales[mIdx]||0]).sort((a,b)=>b[1]-a[1]);
+  const g=e.reduce((s,[,v])=>s+v,0);let c=0;const ks=new Set();
+  for(const[k,v]of e){c+=v;ks.add(k);if(c/g>=0.8)break;}return ks;
+}
+function top80ppc(mi){
+  const e=Object.entries(PPC_DATA).map(([k,v])=>[k,v.total_sales[mi]||0]).sort((a,b)=>b[1]-a[1]);
+  const g=e.reduce((s,[,v])=>s+v,0);let c=0;const ks=new Set();
+  for(const[k,v]of e){c+=v;ks.add(k);if(c/g>=0.8)break;}return ks;
+}
+
+// ══ PARETO ══
+let pChart;
+function buildPareto(month){
+  const mIdx=['Nov','Dec','Jan','Feb','Mar','Apr'].indexOf(month);
+  const src=month==='Nov'||month==='Dec'?GROWTH:GROWTH;
+  const sorted=Object.entries(GROWTH).map(([k,v])=>({k,name:v.name,s:v.sales[mIdx]||0})).sort((a,b)=>b.s-a.s);
+  const total=sorted.reduce((s,d)=>s+d.s,0);
+  let cum=0,cutoff=-1;
+  const cumPct=sorted.map((d,i)=>{cum+=d.s;if(cutoff<0&&cum/total>=0.8)cutoff=i;return Math.round(cum/total*1000)/10;});
+  const top80sales=sorted.slice(0,cutoff+1).reduce((s,d)=>s+d.s,0);
+  document.getElementById('pareto-info').textContent=`${cutoff+1} SKUs = 80% of revenue   ·   $${Math.round(top80sales).toLocaleString()} of $${Math.round(total).toLocaleString()} total`;
+  const ctx=document.getElementById('pareto-c').getContext('2d');
+  if(pChart)pChart.destroy();
+  pChart=new Chart(ctx,{
+    data:{labels:sorted.map(d=>d.name),datasets:[
+      {type:'bar',label:'Sales',data:sorted.map(d=>Math.round(d.s)),backgroundColor:sorted.map((_,i)=>i<=cutoff?'#185FA5':'#B5D4F4'),borderColor:sorted.map((_,i)=>i<=cutoff?'#185FA5':'#378ADD'),borderWidth:0.5,yAxisID:'y'},
+      {type:'line',label:'Cumulative %',data:cumPct,borderColor:'#D85A30',borderWidth:2,pointRadius:0,pointHoverRadius:4,fill:false,tension:0,yAxisID:'y2'}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:200},interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.datasetIndex===0?(' $'+c.parsed.y.toLocaleString()):(' '+c.parsed.y.toFixed(1)+'% cumulative')}}},
+      scales:{
+        x:{ticks:{color:'#9a9794',font:{size:9},maxRotation:45,autoSkip:false,callback:(v,i)=>{const l=sorted[i].name;return l.length>13?l.slice(0,12)+'…':l;}},grid:{display:false}},
+        y:{position:'left',title:{display:true,text:'Sales ($)',font:{size:10},color:'#9a9794'},ticks:{color:'#9a9794',font:{size:10},callback:v=>'$'+(v>=1000?(v/1000).toFixed(0)+'k':v)},grid:{color:'rgba(0,0,0,0.05)'}},
+        y2:{position:'right',min:0,max:100,title:{display:true,text:'Cumulative %',font:{size:10},color:'#D85A30'},ticks:{color:'#D85A30',font:{size:10},callback:v=>v+'%'},grid:{display:false}}
+      }
+    },
+    plugins:[{id:'80line',afterDraw(chart){const y2=chart.scales.y2,y80=y2.getPixelForValue(80),{left,right}=chart.chartArea,ctx=chart.ctx;ctx.save();ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(216,90,48,0.4)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(left,y80);ctx.lineTo(right,y80);ctx.stroke();ctx.fillStyle='rgba(216,90,48,0.65)';ctx.font='10px DM Sans,sans-serif';ctx.fillText('80%',right+6,y80+4);ctx.restore();}}]
+  });
+}
+document.getElementById('p-month').addEventListener('change',e=>buildPareto(e.target.value));
+
+// ══ BUBBLE ══
+let bChart;
+function buildBubble(month,xKey,yKey){
+  const mi=mIdx4(month);
+  const top=top80ppc(mi);
+  const maxSales=Math.max(...Object.values(PPC_DATA).map(d=>d.total_sales[mi]||0));
+  const primary=[],secondary=[];
+  for(const[k,d]of Object.entries(PPC_DATA)){
+    const ctr=d.spend[mi]>0?(d.ad_sales[mi]?d.ad_sales[mi]/d.spend[mi]:0):0;
+    const cvr=d.units[mi]>0&&d.ad_sales[mi]>0?d.ad_roas[mi]||0:0;
+    const xv=xKey==='sessions'?(d.units[mi]||0):(d.total_sales[mi]||0);
+    const yv=yKey==='cvr'?(d.ad_roas[mi]||0):(d.spend[mi]>0?d.ad_sales[mi]/d.spend[mi]/100:0);
+    const s=d.total_sales[mi]||0;
+    const r=6+(s/maxSales)*34;
+    const pt={x:xv,y:yv,r,_name:d.name,_sku:k,_sales:s,_spend:d.spend[mi],_ad_sales:d.ad_sales[mi],_ad_roas:d.ad_roas[mi],_roas:d.roas[mi],_units:d.units[mi]};
+    (top.has(k)?primary:secondary).push(pt);
+  }
+  const xLabel=xKey==='sessions'?'Units Sold':'Total Sales ($)';
+  const yLabel=yKey==='cvr'?'PPC ROAS':'Ad Sales / Spend Ratio';
+  const ctx=document.getElementById('bubble-c').getContext('2d');
+  if(bChart)bChart.destroy();
+  bChart=new Chart(ctx,{
+    type:'bubble',
+    data:{datasets:[
+      {label:'Top 80%',data:primary,backgroundColor:'rgba(24,95,165,0.75)',borderColor:'#185FA5',borderWidth:1},
+      {label:'Other',data:secondary,backgroundColor:'rgba(181,212,244,0.6)',borderColor:'#378ADD',borderWidth:1}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:200},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{
+        x:{title:{display:true,text:xLabel,font:{size:11},color:'#9a9794'},grid:{color:'rgba(0,0,0,0.05)'},ticks:{color:'#9a9794',callback:v=>xKey==='sales'?'$'+(v/1000).toFixed(0)+'k':v.toLocaleString()}},
+        y:{title:{display:true,text:yLabel,font:{size:11},color:'#9a9794'},grid:{color:'rgba(0,0,0,0.05)'},ticks:{color:'#9a9794',callback:v=>v.toFixed(2)+'x'}}
+      },
+      onHover(evt,els){document.getElementById('bubble-c').style.cursor=els.length?'pointer':'default';}
+    }
+  });
+  const tip=document.getElementById('b-tip');
+  const wrap=document.getElementById('bubble-c').parentElement;
+  document.getElementById('bubble-c').addEventListener('mousemove',evt=>{
+    const els=bChart.getElementsAtEventForMode(evt,'nearest',{intersect:true},false);
+    if(!els.length){tip.style.opacity=0;return;}
+    const d=bChart.data.datasets[els[0].datasetIndex].data[els[0].index];
+    tip.innerHTML=`<strong>${d._name}</strong>
+      <div class="row"><span>Total Sales</span><span class="val">$${Math.round(d._sales).toLocaleString()}</span></div>
+      <div class="row"><span>Ad Spend</span><span class="val">$${Math.round(d._spend).toLocaleString()}</span></div>
+      <div class="row"><span>Ad Sales</span><span class="val">$${Math.round(d._ad_sales).toLocaleString()}</span></div>
+      <div class="row"><span>PPC ROAS</span><span class="val">${(d._ad_roas||0).toFixed(2)}x</span></div>
+      <div class="row"><span>Blended ROAS</span><span class="val">${(d._roas||0).toFixed(2)}x</span></div>
+      <div class="row"><span>Units</span><span class="val">${d._units}</span></div>`;
+    const rect=wrap.getBoundingClientRect();
+    tip.style.left=(evt.clientX-rect.left+14)+'px';
+    tip.style.top=(evt.clientY-rect.top-10)+'px';
+    tip.style.opacity=1;
+  });
+  document.getElementById('bubble-c').addEventListener('mouseleave',()=>{tip.style.opacity=0;});
+}
+function refreshBubble(){buildBubble(document.getElementById('b-month').value,document.getElementById('b-x').value,document.getElementById('b-y').value);}
+document.getElementById('b-month').addEventListener('change',refreshBubble);
+document.getElementById('b-y').addEventListener('change',refreshBubble);
+document.getElementById('b-x').addEventListener('change',refreshBubble);
+
+// ══ GROWTH ══
+let gChart;
+const TOP80_G=top80growth(5);
+let selectedKeys=[...TOP80_G];
+function getGrowthKeys(){const v=document.getElementById('g-view').value;if(v==='top80')return[...TOP80_G];if(v==='all')return Object.keys(GROWTH);return selectedKeys;}
+function buildGrowth(){
+  const keys=getGrowthKeys(),scale=document.getElementById('g-scale').value;
+  const ctx=document.getElementById('growth-c').getContext('2d');
+  if(gChart)gChart.destroy();
+  const datasets=keys.map((k,i)=>{const d=GROWTH[k];return{label:d.name,data:scale==='units'?d.units:d.sales,borderColor:COLORS[i%COLORS.length],backgroundColor:COLORS[i%COLORS.length]+'18',borderWidth:2,pointRadius:3,pointHoverRadius:5,tension:0.3,fill:false,spanGaps:true};});
+  gChart=new Chart(ctx,{type:'line',data:{labels:MONTHS_6,datasets},options:{responsive:true,maintainAspectRatio:false,animation:{duration:200},interaction:{mode:'index',intersect:false},
+    plugins:{legend:{display:keys.length<=6,position:'bottom',labels:{font:{size:11},boxWidth:10,padding:14,color:'#9a9794'}},tooltip:{callbacks:{label:c=>{const v=c.parsed.y;if(v===null)return null;return' '+c.dataset.label+': '+(scale==='abs'?'$'+Math.round(v).toLocaleString():Math.round(v)+' units');}}}},
+    scales:{x:{ticks:{color:'#9a9794',font:{size:11}},grid:{color:'rgba(0,0,0,0.05)'}},y:{ticks:{color:'#9a9794',font:{size:11},callback:v=>scale==='abs'?('$'+(v>=1000?(v/1000).toFixed(0)+'k':v)):Math.round(v)+' u'},grid:{color:'rgba(0,0,0,0.05)'}}}
+  }});
+  renderGrowthStats(keys,scale);
+}
+function renderGrowthStats(keys,scale){
+  const el=document.getElementById('g-stats');
+  if(keys.length>6){el.innerHTML='';return;}
+  el.innerHTML=keys.map(k=>{const d=GROWTH[k];const arr=scale==='units'?d.units:d.sales;const first=arr.find(v=>v>0)||0;const last=arr[5];const pct=first>0?Math.round((last-first)/first*100):0;const cls=pct>=0?'pos':'neg',arrow=pct>=0?'↑':'↓';const dv=scale==='units'?Math.round(last)+' units':'$'+Math.round(last).toLocaleString();return`<div class="stat"><div class="lbl">${d.name}</div><div class="val">${dv}</div><div class="chg ${cls}">${arrow} ${Math.abs(pct)}% vs Nov</div></div>`;}).join('');
+}
+function renderPicker(){
+  const el=document.getElementById('g-picker');
+  el.innerHTML=Object.entries(GROWTH).map(([k,v])=>`<button class="sku-btn ${selectedKeys.includes(k)?'active':''}" data-k="${k}">${v.name}</button>`).join('');
+  el.querySelectorAll('.sku-btn').forEach(btn=>{btn.addEventListener('click',()=>{const k=btn.dataset.k;selectedKeys=selectedKeys.includes(k)?selectedKeys.filter(x=>x!==k):[...selectedKeys,k];btn.classList.toggle('active');buildGrowth();});});
+}
+document.getElementById('g-view').addEventListener('change',e=>{document.getElementById('g-picker').style.display=e.target.value==='custom'?'grid':'none';buildGrowth();});
+document.getElementById('g-scale').addEventListener('change',buildGrowth);
+
+// ══ ROAS ══
+let roasChart;
+function buildRoas(month,sortKey){
+  const mi=mIdx4(month);
+  let entries=Object.entries(PPC_DATA).filter(([k,v])=>v.spend[mi]>0||v.total_sales[mi]>0);
+  entries.sort((a,b)=>{
+    const av=sortKey==='roas'?(a[1].roas[mi]||0):sortKey==='ad_roas'?(a[1].ad_roas[mi]||0):sortKey==='spend'?(a[1].spend[mi]||0):(a[1].total_sales[mi]||0);
+    const bv=sortKey==='roas'?(b[1].roas[mi]||0):sortKey==='ad_roas'?(b[1].ad_roas[mi]||0):sortKey==='spend'?(b[1].spend[mi]||0):(b[1].total_sales[mi]||0);
+    return bv-av;
+  });
+  // cap outliers for chart readability
+  const roasVals=entries.map(([,v])=>Math.min(v.roas[mi]||0,60));
+  const adRoasVals=entries.map(([,v])=>v.ad_roas[mi]||0);
+  const labels=entries.map(([,v])=>v.name.length>14?v.name.slice(0,13)+'…':v.name);
+  const ctx=document.getElementById('roas-bar-c').getContext('2d');
+  if(roasChart)roasChart.destroy();
+  roasChart=new Chart(ctx,{
+    type:'bar',
+    data:{labels,datasets:[
+      {label:'Blended ROAS',data:roasVals,backgroundColor:'rgba(29,158,117,0.75)',borderColor:'#1D9E75',borderWidth:0.5,borderRadius:3},
+      {label:'PPC ROAS',data:adRoasVals,backgroundColor:'rgba(24,95,165,0.75)',borderColor:'#185FA5',borderWidth:0.5,borderRadius:3}
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,animation:{duration:200},interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:true,position:'bottom',labels:{font:{size:11},boxWidth:10,padding:14,color:'#9a9794'}},
+        tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${c.parsed.y.toFixed(2)}x${c.datasetIndex===0&&(entries[c.dataIndex][1].roas[mi]||0)>60?' (capped at 60x)':''}`}}
+      },
+      scales:{
+        x:{ticks:{color:'#9a9794',font:{size:9},maxRotation:45},grid:{display:false}},
+        y:{title:{display:true,text:'ROAS (x)',font:{size:10},color:'#9a9794'},ticks:{color:'#9a9794',font:{size:10},callback:v=>v+'x'},grid:{color:'rgba(0,0,0,0.05)'}}
+      }
+    }
+  });
+  // Table
+  const avgRoas=entries.reduce((s,[,v])=>s+(v.roas[mi]||0),0)/entries.filter(([,v])=>v.roas[mi]).length;
+  const avgAdRoas=entries.reduce((s,[,v])=>s+(v.ad_roas[mi]||0),0)/entries.filter(([,v])=>v.ad_roas[mi]).length;
+  const tbody=document.getElementById('roas-tbody');
+  tbody.innerHTML=entries.map(([k,v])=>{
+    const sp=v.spend[mi]||0,ts=v.total_sales[mi]||0,as=v.ad_sales[mi]||0;
+    const roas=v.roas[mi]||0,adRoas=v.ad_roas[mi]||0;
+    const acos=sp>0&&as>0?sp/as:null;
+    const tacos=sp>0&&ts>0?sp/ts:null;
+    const roasCls=roas>=avgRoas?'roas-hi':'roas-lo';
+    const adRoasCls=adRoas>=avgAdRoas?'roas-hi':'roas-lo';
+    return`<tr>
+      <td>${v.name}</td>
+      <td>$${Math.round(ts).toLocaleString()}</td>
+      <td>$${Math.round(as).toLocaleString()}</td>
+      <td>$${Math.round(sp).toLocaleString()}</td>
+      <td class="${roasCls}">${roas?roas.toFixed(2)+'x':'—'}</td>
+      <td class="${adRoasCls}">${adRoas?adRoas.toFixed(2)+'x':'—'}</td>
+      <td>${acos?(acos*100).toFixed(1)+'%':'—'}</td>
+      <td>${tacos?(tacos*100).toFixed(1)+'%':'—'}</td>
+    </tr>`;
+  }).join('');
+}
+document.getElementById('r-month').addEventListener('change',()=>buildRoas(document.getElementById('r-month').value,document.getElementById('r-sort').value));
+document.getElementById('r-sort').addEventListener('change',()=>buildRoas(document.getElementById('r-month').value,document.getElementById('r-sort').value));
+
+// ── Init
+buildPareto('Apr');
+refreshBubble();
+renderPicker();
+buildGrowth();
+buildRoas('Apr','roas');
+</script>
+</body>
+</html>
